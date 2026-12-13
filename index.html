@@ -254,23 +254,22 @@
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // ============================================================================
-        // 【重要】GitHub Pagesで公開する際は、以下の defaultFirebaseConfig を
-        // ご自身のFirebaseコンソールから取得した設定値に書き換えてください。
+        // 【設定済み】ご提供いただいたFirebaseプロジェクトの設定値
         // ============================================================================
         const defaultFirebaseConfig = {
-            apiKey: "YOUR_API_KEY",
-            authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-            projectId: "YOUR_PROJECT_ID",
-            storageBucket: "YOUR_PROJECT_ID.appspot.com",
-            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-            appId: "YOUR_APP_ID"
+            apiKey: "AIzaSyBCsSe7Uctv3HVeCzJ8s2SCoob5p35H_p4",
+            authDomain: "apuri-a7bab.firebaseapp.com",
+            projectId: "apuri-a7bab",
+            storageBucket: "apuri-a7bab.firebasestorage.app",
+            messagingSenderId: "337128183774",
+            appId: "1:337128183774:web:0527effc2cd1b03f30ef4f"
         };
 
         const firebaseConfig = typeof __firebase_config !== 'undefined' 
             ? JSON.parse(__firebase_config) 
             : defaultFirebaseConfig;
 
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'github-pages-space-clicker';
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'apuri-a7bab-space-clicker';
 
         if (firebaseConfig.apiKey === "YOUR_API_KEY") {
             document.getElementById('config-warning').classList.remove('hidden');
