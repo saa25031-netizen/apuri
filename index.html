@@ -1,1 +1,708 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Clicker Cloud - 宇宙開発クリッカー</title>
+    <!-- Tailwind CSSの読み込み -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome (アイコン用) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background: radial-gradient(ellipse at bottom, #1b2735 0%, #090a0f 100%);
+            color: #f8fafc;
+            user-select: none; /* ゲーム中の連続クリックによるテキスト選択を防止 */
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        /* 惑星の浮遊アニメーション */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-10px) rotate(3deg); }
+        }
+        .planet-float {
+            animation: float 5s ease-in-out infinite;
+        }
+        /* クリック時のポップアップ数字アニメーション */
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-60px) scale(1.3); }
+        }
+        .click-particle {
+            position: absolute;
+            pointer-events: none;
+            animation: floatUp 0.8s ease-out forwards;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 800;
+            color: #38bdf8;
+            text-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+            z-index: 40;
+        }
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
 
+    <!-- カスタム通知トースト（alertの代替） -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ナビゲーションバー -->
+    <header class="bg-slate-900/80 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center gap-2.5">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-lg shadow-indigo-500/30">
+                    <i class="fa-solid fa-rocket text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-wider font-orbitron text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-indigo-400">
+                        SPACE CLICKER
+                    </h1>
+                </div>
+            </div>
+
+            <!-- ログイン状態に応じたユーザー情報＆セーブボタン -->
+            <div id="user-profile-area" class="hidden flex items-center gap-2 sm:gap-3">
+                <button id="manual-save-btn" class="text-xs sm:text-sm bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40 font-medium py-1.5 px-3 rounded-lg transition flex items-center gap-1.5" title="今すぐクラウドに保存">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    <span class="hidden md:inline">セーブ</span>
+                </button>
+                <div class="flex items-center gap-2 bg-slate-800/90 border border-slate-700 py-1 px-2.5 rounded-full">
+                    <img id="user-avatar" src="https://placehold.co/32x32/1e293b/94a3b8?text=U" alt="User Avatar" class="w-6 h-6 rounded-full object-cover">
+                    <span id="user-name" class="text-xs sm:text-sm font-medium text-slate-200 hidden sm:inline max-w-[100px] truncate">プレイヤー</span>
+                </div>
+                <button id="logout-btn" class="text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-medium py-1.5 px-3 rounded-lg transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                    <span class="hidden sm:inline">ログアウト</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツエリア -->
+    <main class="flex-grow max-w-5xl w-full mx-auto px-4 py-6 flex flex-col">
+
+        <!-- 1. ローディング画面 -->
+        <div id="loading-view" class="flex-grow flex flex-col items-center justify-center py-20">
+            <div class="animate-spin rounded-full h-12 w-12 border-4 border-sky-500 border-t-transparent mb-4"></div>
+            <p class="text-slate-400 font-medium">宇宙ステーションへ接続中...</p>
+        </div>
+
+        <!-- 2. 未ログイン時のタイトル画面 -->
+        <div id="login-view" class="hidden flex-grow flex flex-col items-center justify-center py-8 text-center">
+            <div class="bg-slate-900/90 backdrop-blur-md p-8 sm:p-10 rounded-3xl shadow-2xl max-w-md w-full border border-slate-800 relative overflow-hidden">
+                <div class="w-20 h-20 bg-indigo-500/10 border border-indigo-500/30 text-sky-400 rounded-full flex items-center justify-center mx-auto mb-6 text-4xl shadow-inner planet-float">
+                    <i class="fa-solid fa-earth-asia"></i>
+                </div>
+                <h2 class="text-2xl sm:text-3xl font-extrabold font-orbitron text-white mb-2 tracking-wide">SPACE CLICKER</h2>
+                <p class="text-sky-400 text-xs font-bold tracking-widest uppercase mb-4">Cloud Save Edition</p>
+                <p class="text-slate-400 text-sm mb-8 leading-relaxed">
+                    惑星をクリックしてエネルギーを集め、宇宙船や施設をアップグレードしよう！<br>
+                    Googleアカウントでログインすると、進行状況が自動的にクラウドへ保存されます。
+                </p>
+
+                <!-- Googleログインボタン -->
+                <button id="google-login-btn" class="w-full bg-white hover:bg-slate-100 text-slate-900 font-bold py-3.5 px-6 rounded-xl shadow-lg shadow-white/10 transition duration-150 flex items-center justify-center gap-3 active:scale-[0.98]">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                    </svg>
+                    <span>Googleでログインしてプレイ</span>
+                </button>
+
+                <!-- 設定未完了時の案内メッセージ（開発者向け） -->
+                <div id="config-warning" class="hidden mt-6 p-3 bg-amber-950/80 border border-amber-500/50 rounded-xl text-left text-xs text-amber-200">
+                    <p class="font-bold mb-1"><i class="fa-solid fa-triangle-exclamation mr-1 text-amber-400"></i>Firebase設定が必要です</p>
+                    <p>コード内の <code>defaultFirebaseConfig</code> をご自身のFirebaseプロジェクトの値に書き換えてからGitHub Pagesに公開してください。</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. ログイン済みのゲームプレイ画面 -->
+        <div id="game-view" class="hidden flex-col lg:flex-row gap-6 flex-grow">
+            
+            <!-- 左側：惑星クリッカーエリア -->
+            <section class="lg:w-1/2 bg-slate-900/70 backdrop-blur-md border border-slate-800 rounded-3xl p-6 flex flex-col items-center justify-between relative overflow-hidden shadow-xl">
+                <!-- ステータス表示 -->
+                <div class="w-full text-center z-10">
+                    <div class="inline-flex items-center gap-2 bg-slate-800/80 border border-slate-700/80 px-3 py-1 rounded-full text-xs text-slate-400 mb-3">
+                        <span id="sync-indicator" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        <span id="sync-status-text">クラウド同期完了</span>
+                    </div>
+                    <p class="text-slate-400 text-xs font-bold uppercase tracking-wider">現在のエネルギー</p>
+                    <div id="energy-display" class="text-4xl sm:text-5xl font-extrabold font-orbitron text-sky-400 my-1 tracking-tight drop-shadow-[0_0_15px_rgba(56,189,248,0.4)]">
+                        0
+                    </div>
+                    <div class="flex justify-center gap-4 text-xs sm:text-sm text-slate-300 mt-2 bg-slate-800/50 py-2 px-4 rounded-xl border border-slate-700/50">
+                        <div>
+                            <span class="text-slate-400">自動生産:</span>
+                            <span id="eps-display" class="font-orbitron font-bold text-emerald-400">0</span> /秒
+                        </div>
+                        <div class="text-slate-600">|</div>
+                        <div>
+                            <span class="text-slate-400">クリック力:</span>
+                            <span id="cpc-display" class="font-orbitron font-bold text-amber-400">1</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- クリック対象の惑星（SVGイラスト） -->
+                <div class="my-8 relative flex items-center justify-center">
+                    <button id="planet-btn" class="relative w-48 h-48 sm:w-56 sm:h-56 rounded-full focus:outline-none transition-transform duration-75 active:scale-90 planet-float group cursor-pointer" aria-label="惑星をクリックしてエネルギーを生産">
+                        <!-- 外側のオーラ -->
+                        <div class="absolute inset-0 rounded-full bg-sky-500/20 blur-xl group-hover:bg-sky-400/30 transition"></div>
+                        <!-- 惑星SVG -->
+                        <svg viewBox="0 0 200 200" class="w-full h-full drop-shadow-[0_0_25px_rgba(56,189,248,0.5)]">
+                            <defs>
+                                <radialGradient id="planetGrad" cx="35%" cy="35%" r="65%">
+                                    <stop offset="0%" stop-color="#38bdf8" />
+                                    <stop offset="50%" stop-color="#2563eb" />
+                                    <stop offset="100%" stop-color="#1e1b4b" />
+                                </radialGradient>
+                            </defs>
+                            <!-- 惑星本体 -->
+                            <circle cx="100" cy="100" r="80" fill="url(#planetGrad)" />
+                            <!-- クレーター・模様 -->
+                            <circle cx="70" cy="75" r="14" fill="#1d4ed8" opacity="0.5" />
+                            <circle cx="125" cy="65" r="9" fill="#60a5fa" opacity="0.3" />
+                            <circle cx="115" cy="125" r="18" fill="#1e3a8a" opacity="0.6" />
+                            <circle cx="65" cy="120" r="8" fill="#93c5fd" opacity="0.25" />
+                            <!-- 惑星の輪 -->
+                            <ellipse cx="100" cy="100" rx="96" ry="22" fill="none" stroke="#7dd3fc" stroke-width="4" opacity="0.6" transform="rotate(-20 100 100)" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- 累計統計とデータリセット -->
+                <div class="w-full flex justify-between items-center text-xs text-slate-400 border-t border-slate-800 pt-4">
+                    <div>累計クリック: <span id="total-clicks-display" class="font-orbitron text-slate-200">0</span> 回</div>
+                    <button id="reset-data-btn" class="text-rose-400/70 hover:text-rose-400 underline transition">
+                        データを初期化
+                    </button>
+                </div>
+            </section>
+
+            <!-- 右側：アップグレードショップ -->
+            <section class="lg:w-1/2 bg-slate-900/70 backdrop-blur-md border border-slate-800 rounded-3xl p-6 flex flex-col shadow-xl">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                        <i class="fa-solid fa-microchip text-indigo-400"></i>
+                        <span>宇宙開発アップグレード</span>
+                    </h2>
+                    <span class="text-xs text-slate-400">自動オートセーブ対応</span>
+                </div>
+
+                <!-- アップグレード一覧コンテナ -->
+                <div id="upgrades-list" class="flex flex-col gap-3 overflow-y-auto max-h-[460px] pr-1">
+                    <!-- JavaScriptで動的に生成されます -->
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- データ初期化確認モーダル（confirmの代替） -->
+    <div id="reset-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl">
+            <div class="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-4 text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 class="text-lg font-bold text-white mb-2">セーブデータを初期化しますか？</h3>
+            <p class="text-slate-400 text-sm mb-6">クラウド上に保存されているあなたの進行状況がすべて0にリセットされます。この操作は取り消せません。</p>
+            <div class="flex gap-3">
+                <button id="cancel-reset-btn" class="flex-1 py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-medium transition">
+                    キャンセル
+                </button>
+                <button id="confirm-reset-btn" class="flex-1 py-2.5 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold transition">
+                    初期化する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- フッター -->
+    <footer class="py-4 text-center text-xs text-slate-500">
+        <p>Powered by Firebase Authentication & Cloud Firestore | Hosted on GitHub Pages</p>
+    </footer>
+
+    <!-- Firebase SDK (ES Modules) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, 
+            GoogleAuthProvider, 
+            signInWithPopup, 
+            signOut, 
+            onAuthStateChanged,
+            signInWithCustomToken
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            doc, 
+            getDoc, 
+            setDoc 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ============================================================================
+        // 【重要】GitHub Pagesで公開する際は、以下の defaultFirebaseConfig を
+        // ご自身のFirebaseコンソールから取得した設定値に書き換えてください。
+        // ============================================================================
+        const defaultFirebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT_ID.appspot.com",
+            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        const firebaseConfig = typeof __firebase_config !== 'undefined' 
+            ? JSON.parse(__firebase_config) 
+            : defaultFirebaseConfig;
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'github-pages-space-clicker';
+
+        if (firebaseConfig.apiKey === "YOUR_API_KEY") {
+            document.getElementById('config-warning').classList.remove('hidden');
+        }
+
+        // Firebase初期化
+        let app, auth, db;
+        try {
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+        } catch (error) {
+            console.error("Firebase初期化エラー:", error);
+            showToast("Firebaseの初期化に失敗しました。", "error");
+        }
+
+        const googleProvider = new GoogleAuthProvider();
+
+        // ============================================================================
+        // ゲームのマスターデータ＆状態管理
+        // ============================================================================
+        const UPGRADE_ITEMS = [
+            { id: 'laser', name: '採掘レーザー強化', desc: 'クリックごとの獲得エネルギー +1', baseCost: 15, costMult: 1.4, type: 'click', power: 1, icon: 'fa-bolt', color: 'text-amber-400' },
+            { id: 'drone', name: '自動採掘ドローン', desc: '毎秒 +2 エネルギーを自動生産', baseCost: 50, costMult: 1.35, type: 'auto', power: 2, icon: 'fa-robot', color: 'text-sky-400' },
+            { id: 'satellite', name: '太陽光発電衛星', desc: '毎秒 +12 エネルギーを自動生産', baseCost: 250, costMult: 1.35, type: 'auto', power: 12, icon: 'fa-satellite', color: 'text-emerald-400' },
+            { id: 'reactor', name: 'プラズマ融合炉', desc: 'クリック力 +15 & 毎秒 +45 生産', baseCost: 1200, costMult: 1.4, type: 'both', clickPower: 15, autoPower: 45, icon: 'fa-atom', color: 'text-purple-400' },
+            { id: 'dyson', name: 'ダイソン球システム', desc: '毎秒 +250 エネルギーを自動生産', baseCost: 6000, costMult: 1.45, type: 'auto', power: 250, icon: 'fa-sun', color: 'text-rose-400' }
+        ];
+
+        // プレイヤーのセーブデータ（初期値）
+        let gameState = {
+            energy: 0,
+            totalClicks: 0,
+            upgrades: {
+                laser: 0,
+                drone: 0,
+                satellite: 0,
+                reactor: 0,
+                dyson: 0
+            },
+            lastSavedAt: Date.now()
+        };
+
+        let currentUser = null;
+        let gameLoopInterval = null;
+        let autoSaveInterval = null;
+        let isDirty = false; // 未保存の変更があるかフラグ
+
+        // DOM要素
+        const loadingView = document.getElementById('loading-view');
+        const loginView = document.getElementById('login-view');
+        const gameView = document.getElementById('game-view');
+        const userProfileArea = document.getElementById('user-profile-area');
+        const energyDisplay = document.getElementById('energy-display');
+        const epsDisplay = document.getElementById('eps-display');
+        const cpcDisplay = document.getElementById('cpc-display');
+        const totalClicksDisplay = document.getElementById('total-clicks-display');
+        const upgradesListEl = document.getElementById('upgrades-list');
+        const planetBtn = document.getElementById('planet-btn');
+        const syncIndicator = document.getElementById('sync-indicator');
+        const syncStatusText = document.getElementById('sync-status-text');
+
+        // ============================================================================
+        // ユーティリティ関数（トースト通知・数値フォーマット）
+        // ============================================================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const styles = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 border border-slate-700 text-slate-100'
+            };
+            toast.className = `${styles[type] || styles.info} px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-medium transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto flex items-center gap-2`;
+            toast.innerHTML = `<i class="fa-solid fa-circle-info"></i> <span>${message}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function formatNumber(num) {
+            return Math.floor(num).toLocaleString('en-US');
+        }
+
+        // ============================================================================
+        // ゲーム計算ロジック
+        // ============================================================================
+        function getClickPower() {
+            let power = 1;
+            power += (gameState.upgrades.laser || 0) * 1;
+            power += (gameState.upgrades.reactor || 0) * 15;
+            return power;
+        }
+
+        function getEnergyPerSecond() {
+            let eps = 0;
+            eps += (gameState.upgrades.drone || 0) * 2;
+            eps += (gameState.upgrades.satellite || 0) * 12;
+            eps += (gameState.upgrades.reactor || 0) * 45;
+            eps += (gameState.upgrades.dyson || 0) * 250;
+            return eps;
+        }
+
+        function getUpgradeCost(item) {
+            const level = gameState.upgrades[item.id] || 0;
+            return Math.floor(item.baseCost * Math.pow(item.costMult, level));
+        }
+
+        // ============================================================================
+        // Firestore クラウドセーブ ＆ ロード処理
+        // パス構造: /artifacts/{appId}/users/{userId}/gameData/save1
+        // ============================================================================
+        function getSaveDocRef(userId) {
+            return doc(db, 'artifacts', appId, 'users', userId, 'gameData', 'save1');
+        }
+
+        // クラウドからセーブデータを読み込み（ログイン直後やページ再読み込み時に実行）
+        async function loadGameFromCloud(userId) {
+            if (!userId) return;
+            setSyncStatus('saving', 'クラウドからデータ復元中...');
+            try {
+                const docRef = getSaveDocRef(userId);
+                const docSnap = await getDoc(docRef);
+
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    gameState = {
+                        energy: data.energy ?? 0,
+                        totalClicks: data.totalClicks ?? 0,
+                        upgrades: {
+                            laser: data.upgrades?.laser ?? 0,
+                            drone: data.upgrades?.drone ?? 0,
+                            satellite: data.upgrades?.satellite ?? 0,
+                            reactor: data.upgrades?.reactor ?? 0,
+                            dyson: data.upgrades?.dyson ?? 0
+                        },
+                        lastSavedAt: data.lastSavedAt ?? Date.now()
+                    };
+                    showToast("クラウドから前回のセーブデータを復元しました！", "success");
+                } else {
+                    // 初回プレイ時は初期状態をクラウドに作成
+                    await saveGameToCloud(true);
+                    showToast("新規プレイヤーデータを作成しました！", "info");
+                }
+                isDirty = false;
+                setSyncStatus('synced', 'クラウド同期完了');
+                updateUI();
+                renderUpgrades();
+            } catch (error) {
+                console.error("データロードエラー:", error);
+                setSyncStatus('error', '同期エラー');
+                showToast("データの読み込みに失敗しました。Firestoreのルールを確認してください。", "error");
+            }
+        }
+
+        // クラウドへ現在の進行状況を保存
+        async function saveGameToCloud(force = false) {
+            if (!currentUser) return;
+            if (!force && !isDirty) return;
+
+            setSyncStatus('saving', 'クラウドに保存中...');
+            try {
+                const docRef = getSaveDocRef(currentUser.uid);
+                gameState.lastSavedAt = Date.now();
+                await setDoc(docRef, gameState);
+                isDirty = false;
+                setSyncStatus('synced', 'クラウド同期完了');
+            } catch (error) {
+                console.error("セーブエラー:", error);
+                setSyncStatus('error', '保存失敗');
+            }
+        }
+
+        function setSyncStatus(state, text) {
+            syncStatusText.textContent = text;
+            syncIndicator.className = 'w-2 h-2 rounded-full ' + (
+                state === 'synced' ? 'bg-emerald-400' :
+                state === 'saving' ? 'bg-amber-400 animate-ping' : 'bg-rose-500'
+            );
+        }
+
+        // ============================================================================
+        // ゲームループ ＆ インタラクション
+        // ============================================================================
+        function startGameLoops() {
+            stopGameLoops();
+
+            // 0.1秒ごとに自動生産エネルギーを加算＆UI更新
+            gameLoopInterval = setInterval(() => {
+                const eps = getEnergyPerSecond();
+                if (eps > 0) {
+                    gameState.energy += eps / 10;
+                    isDirty = true;
+                    updateUI();
+                }
+            }, 100);
+
+            // 5秒ごとに未保存の変更があれば自動でクラウドにセーブ
+            autoSaveInterval = setInterval(() => {
+                saveGameToCloud(false);
+            }, 5000);
+        }
+
+        function stopGameLoops() {
+            if (gameLoopInterval) clearInterval(gameLoopInterval);
+            if (autoSaveInterval) clearInterval(autoSaveInterval);
+        }
+
+        // 惑星クリック時の処理
+        planetBtn.addEventListener('click', (e) => {
+            const power = getClickPower();
+            gameState.energy += power;
+            gameState.totalClicks += 1;
+            isDirty = true;
+
+            updateUI();
+            spawnClickParticle(e, power);
+        });
+
+        // クリックした位置に「+1」などのエフェクトを表示
+        function spawnClickParticle(e, amount) {
+            const rect = planetBtn.getBoundingClientRect();
+            const x = (e.clientX || (rect.left + rect.width / 2)) + (Math.random() * 40 - 20);
+            const y = (e.clientY || (rect.top + rect.height / 2)) - 10;
+
+            const el = document.createElement('div');
+            el.className = 'click-particle';
+            el.textContent = `+${formatNumber(amount)}`;
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            document.body.appendChild(el);
+
+            setTimeout(() => el.remove(), 800);
+        }
+
+        // アップグレード購入処理
+        window.buyUpgrade = async (itemId) => {
+            const item = UPGRADE_ITEMS.find(i => i.id === itemId);
+            if (!item) return;
+
+            const cost = getUpgradeCost(item);
+            if (gameState.energy < cost) return;
+
+            gameState.energy -= cost;
+            gameState.upgrades[itemId] = (gameState.upgrades[itemId] || 0) + 1;
+            isDirty = true;
+
+            updateUI();
+            renderUpgrades();
+            // 購入時は即座にクラウドへ保存
+            await saveGameToCloud(true);
+        };
+
+        // ============================================================================
+        // UI描画更新
+        // ============================================================================
+        function updateUI() {
+            energyDisplay.textContent = formatNumber(gameState.energy);
+            epsDisplay.textContent = formatNumber(getEnergyPerSecond());
+            cpcDisplay.textContent = formatNumber(getClickPower());
+            totalClicksDisplay.textContent = formatNumber(gameState.totalClicks);
+
+            // 各アップグレードボタンの購入可能状態（有効/無効）だけ軽量に更新
+            UPGRADE_ITEMS.forEach(item => {
+                const btn = document.getElementById(`btn-upgrade-${item.id}`);
+                if (btn) {
+                    const cost = getUpgradeCost(item);
+                    const canAfford = gameState.energy >= cost;
+                    btn.disabled = !canAfford;
+                    if (canAfford) {
+                        btn.classList.remove('opacity-50', 'cursor-not-allowed', 'border-slate-800');
+                        btn.classList.add('border-sky-500/50', 'hover:bg-slate-800');
+                    } else {
+                        btn.classList.add('opacity-50', 'cursor-not-allowed', 'border-slate-800');
+                        btn.classList.remove('border-sky-500/50', 'hover:bg-slate-800');
+                    }
+                }
+            });
+        }
+
+        function renderUpgrades() {
+            upgradesListEl.innerHTML = '';
+            UPGRADE_ITEMS.forEach(item => {
+                const level = gameState.upgrades[item.id] || 0;
+                const cost = getUpgradeCost(item);
+                const canAfford = gameState.energy >= cost;
+
+                const btn = document.createElement('button');
+                btn.id = `btn-upgrade-${item.id}`;
+                btn.onclick = () => buyUpgrade(item.id);
+                btn.disabled = !canAfford;
+                btn.className = `w-full text-left p-3.5 rounded-2xl bg-slate-950/60 border transition flex items-center justify-between gap-3 ${
+                    canAfford ? 'border-sky-500/50 hover:bg-slate-800 cursor-pointer' : 'border-slate-800 opacity-50 cursor-not-allowed'
+                }`;
+
+                btn.innerHTML = `
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-lg ${item.color} shrink-0">
+                            <i class="fa-solid ${item.icon}"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-slate-100 text-sm sm:text-base">${item.name}</span>
+                                <span class="text-xs font-orbitron bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-md border border-indigo-500/30">
+                                    Lv.${level}
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-400 mt-0.5">${item.desc}</p>
+                        </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div class="text-xs text-slate-400">必要エネルギー</div>
+                        <div class="font-orbitron font-bold text-sm sm:text-base text-sky-400">
+                            ${formatNumber(cost)}
+                        </div>
+                    </div>
+                `;
+                upgradesListEl.appendChild(btn);
+            });
+        }
+
+        // ============================================================================
+        // 認証 ＆ イベントリスナー設定
+        // ============================================================================
+        async function initAuth() {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                try {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } catch (e) {
+                    console.warn("カスタムトークン認証スキップ:", e);
+                }
+            }
+        }
+        initAuth();
+
+        onAuthStateChanged(auth, async (user) => {
+            loadingView.classList.add('hidden');
+
+            if (user) {
+                currentUser = user;
+                document.getElementById('user-name').textContent = user.displayName || "プレイヤー";
+                const avatarEl = document.getElementById('user-avatar');
+                if (user.photoURL) avatarEl.src = user.photoURL;
+                avatarEl.onerror = () => { avatarEl.src = "https://placehold.co/32x32/1e293b/94a3b8?text=U"; };
+
+                loginView.classList.add('hidden');
+                gameView.classList.remove('hidden');
+                gameView.classList.add('flex');
+                userProfileArea.classList.remove('hidden');
+
+                // ログインしたユーザーのセーブデータをクラウドから読み込む
+                await loadGameFromCloud(user.uid);
+                startGameLoops();
+            } else {
+                currentUser = null;
+                stopGameLoops();
+
+                gameView.classList.add('hidden');
+                gameView.classList.remove('flex');
+                userProfileArea.classList.add('hidden');
+                loginView.classList.remove('hidden');
+            }
+        });
+
+        // Googleログイン
+        document.getElementById('google-login-btn').addEventListener('click', async () => {
+            if (firebaseConfig.apiKey === "YOUR_API_KEY") {
+                showToast("Firebaseの設定（defaultFirebaseConfig）を完了させてください。", "error");
+                return;
+            }
+            try {
+                await signInWithPopup(auth, googleProvider);
+                showToast("ログインしました！", "success");
+            } catch (error) {
+                console.error("ログインエラー:", error);
+                if (error.code === 'auth/unauthorized-domain') {
+                    showToast("FirebaseコンソールでGitHub Pagesのドメインを承認済みドメインに追加してください。", "error");
+                } else if (error.code !== 'auth/popup-closed-by-user') {
+                    showToast("ログインに失敗しました: " + error.message, "error");
+                }
+            }
+        });
+
+        // ログアウト（ログアウト前に現在の進行状況を保存）
+        document.getElementById('logout-btn').addEventListener('click', async () => {
+            try {
+                await saveGameToCloud(true);
+                await signOut(auth);
+                showToast("セーブしてログアウトしました", "info");
+            } catch (error) {
+                console.error("ログアウトエラー:", error);
+            }
+        });
+
+        // 手動セーブボタン
+        document.getElementById('manual-save-btn').addEventListener('click', async () => {
+            await saveGameToCloud(true);
+            showToast("クラウドにセーブしました！", "success");
+        });
+
+        // データ初期化モーダル制御
+        const resetModal = document.getElementById('reset-modal');
+        document.getElementById('reset-data-btn').addEventListener('click', () => {
+            resetModal.classList.remove('hidden');
+        });
+        document.getElementById('cancel-reset-btn').addEventListener('click', () => {
+            resetModal.classList.add('hidden');
+        });
+        document.getElementById('confirm-reset-btn').addEventListener('click', async () => {
+            resetModal.classList.add('hidden');
+            gameState = {
+                energy: 0,
+                totalClicks: 0,
+                upgrades: { laser: 0, drone: 0, satellite: 0, reactor: 0, dyson: 0 },
+                lastSavedAt: Date.now()
+            };
+            updateUI();
+            renderUpgrades();
+            await saveGameToCloud(true);
+            showToast("セーブデータを初期化しました", "info");
+        });
+
+        // ページを閉じる直前にも保存を試みる
+        window.addEventListener('beforeunload', () => {
+            if (isDirty && currentUser) {
+                saveGameToCloud(true);
+            }
+        });
+    </script>
+</body>
+</html>
